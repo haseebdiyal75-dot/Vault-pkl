@@ -1,668 +1,782 @@
-import { useState, useEffect, useCallback } from "react";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VaultPKI – Grow Your Wealth Daily</title>
+  <meta name="description" content="Invest a minimum of 3,000 PKI and earn daily returns through tasks, referrals, and portfolio growth." />
 
-const INITIAL_ADMIN = { username: "admin", password: "admin123" };
-const MIN_INVESTMENT = 3000;
-const DAILY_BASE_RATE = 0.03;
-const REFERRAL_BONUS_PER_HEAD = 100;
-const REFERRAL_THRESHOLD = 3;
+  <!-- React & ReactDOM (production builds) -->
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <!-- Babel standalone (transpiles JSX in the browser) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
 
-function generateId() {
-  return Math.random().toString(36).substr(2, 9);
-}
+  <style>
+    /* VaultPKI – Global Styles */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: #0a0a0f; color: #e8e6f0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    #root { min-height: 100vh; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0d0c1a; }
+    ::-webkit-scrollbar-thumb { background: #2e2b5e; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4f46e5; }
+    input:-webkit-autofill, input:-webkit-autofill:hover, input:-webkit-autofill:focus { -webkit-box-shadow: 0 0 0 1000px #0d0c1a inset !important; -webkit-text-fill-color: #e8e6f0 !important; caret-color: #e8e6f0; }
+    input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+    button { transition: opacity 0.15s, transform 0.1s; }
+    button:active:not(:disabled) { transform: scale(0.97); }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
 
-function formatPKI(amount) {
-  return `${Number(amount).toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} PKI`;
-}
+  <script type="text/babel">
+    const { useState, useEffect, useCallback } = React;
 
-function formatDate(ts) {
-  return new Date(ts).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" });
-}
+    /* ─── Constants ─────────────────────────────────────────── */
+    const INITIAL_ADMIN            = { username: "admin", password: "admin123" };
+    const MIN_INVESTMENT           = 3000;
+    const DAILY_BASE_RATE          = 0.03;
+    const REFERRAL_BONUS_PER_HEAD  = 100;
+    const REFERRAL_THRESHOLD       = 3;
 
-const INITIAL_STATE = {
-  users: [],
-  withdrawalRequests: [],
-  tasks: [
-    { id: "t1", title: "Watch promotional video", description: "Watch today's investment tutorial (5 min)", reward: 50 },
-    { id: "t2", title: "Complete daily check-in", description: "Log in and verify your portfolio", reward: 30 },
-    { id: "t3", title: "Share referral link", description: "Share your referral link on social media", reward: 20 },
-  ],
-  notifications: [],
-};
-
-export default function App() {
-  const [state, setState] = useState(INITIAL_STATE);
-  const [view, setView] = useState("landing");
-  const [currentUser, setCurrentUser] = useState(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loginForm, setLoginForm] = useState({ username: "", password: "" });
-  const [registerForm, setRegisterForm] = useState({ username: "", password: "", referralCode: "", investmentAmount: "" });
-  const [toast, setToast] = useState(null);
-  const [adminTab, setAdminTab] = useState("dashboard");
-  const [userTab, setUserTab] = useState("dashboard");
-  const [withdrawAmount, setWithdrawAmount] = useState("");
-  const [newTask, setNewTask] = useState({ title: "", description: "", reward: "" });
-
-  const showToast = useCallback((msg, type = "success") => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3000);
-  }, []);
-
-  const addNotification = useCallback((message, type = "info") => {
-    setState(prev => ({
-      ...prev,
-      notifications: [{ id: generateId(), message, type, ts: Date.now() }, ...prev.notifications].slice(0, 50)
-    }));
-  }, []);
-
-  function handleRegister() {
-    const { username, password, referralCode, investmentAmount } = registerForm;
-    if (!username || !password) return showToast("Fill all required fields", "error");
-    if (Number(investmentAmount) < MIN_INVESTMENT) return showToast(`Minimum investment is ${MIN_INVESTMENT} PKI`, "error");
-    if (state.users.find(u => u.username === username)) return showToast("Username already taken", "error");
-
-    let referredBy = null;
-    if (referralCode) {
-      const referrer = state.users.find(u => u.referralCode === referralCode);
-      if (!referrer) return showToast("Invalid referral code", "error");
-      referredBy = referrer.id;
+    /* ─── Helpers ────────────────────────────────────────────── */
+    function generateId() {
+      return Math.random().toString(36).substr(2, 9);
+    }
+    function formatPKI(amount) {
+      return `${Number(amount).toLocaleString("en-PK", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })} PKI`;
+    }
+    function formatDate(ts) {
+      return new Date(ts).toLocaleString("en-PK", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
     }
 
-    const newUser = {
-      id: generateId(),
-      username,
-      password,
-      balance: Number(investmentAmount),
-      investmentAmount: Number(investmentAmount),
-      referralCode: generateId().toUpperCase(),
-      referredBy,
-      referrals: [],
-      dailyEarning: Number(investmentAmount) * DAILY_BASE_RATE,
-      tasksCompletedToday: [],
-      lastTaskDate: null,
-      totalEarned: 0,
-      joinedAt: Date.now(),
-      status: "active",
+    /* ─── Initial state ──────────────────────────────────────── */
+    const INITIAL_STATE = {
+      users: [],
+      withdrawalRequests: [],
+      tasks: [
+        { id: "t1", title: "Watch promotional video",  description: "Watch today's investment tutorial (5 min)", reward: 50 },
+        { id: "t2", title: "Complete daily check-in",  description: "Log in and verify your portfolio",          reward: 30 },
+        { id: "t3", title: "Share referral link",       description: "Share your referral link on social media", reward: 20 },
+      ],
+      notifications: [],
     };
 
-    setState(prev => {
-      let updatedUsers = [...prev.users, newUser];
-      if (referredBy) {
-        updatedUsers = updatedUsers.map(u => {
-          if (u.id === referredBy) {
-            const newReferrals = [...u.referrals, newUser.id];
-            const referralBonus = newReferrals.length >= REFERRAL_THRESHOLD
-              ? newReferrals.length * REFERRAL_BONUS_PER_HEAD
-              : 0;
-            const baseDailyEarning = u.investmentAmount * DAILY_BASE_RATE;
-            return {
-              ...u,
-              referrals: newReferrals,
-              dailyEarning: baseDailyEarning + referralBonus,
-            };
-          }
-          return u;
+    /* ─── Styles (inline) ────────────────────────────────────── */
+    const S = {
+      app:        { fontFamily: "'Segoe UI', system-ui, sans-serif", minHeight: "100vh", background: "#0a0a0f", color: "#e8e6f0" },
+      nav:        { background: "#13121a", borderBottom: "1px solid #2a2840", padding: "0 2rem", display: "flex", alignItems: "center", justifyContent: "space-between", height: 60 },
+      navBrand:   { fontSize: 20, fontWeight: 700, color: "#a78bfa", letterSpacing: "-0.5px" },
+      navBtn:     { background: "none", border: "1px solid #3d3960", color: "#c4b5fd", borderRadius: 8, padding: "6px 16px", cursor: "pointer", fontSize: 13 },
+      hero:       { textAlign: "center", padding: "80px 2rem 60px", maxWidth: 600, margin: "0 auto" },
+      heroTitle:  { fontSize: 48, fontWeight: 800, background: "linear-gradient(135deg,#a78bfa,#60a5fa)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", marginBottom: 16 },
+      heroSub:    { fontSize: 18, color: "#8b87aa", marginBottom: 40, lineHeight: 1.6 },
+      btnPrimary: { background: "linear-gradient(135deg,#7c3aed,#4f46e5)", color: "#fff", border: "none", borderRadius: 10, padding: "14px 32px", fontSize: 16, fontWeight: 600, cursor: "pointer" },
+      btnSecondary:{ background: "none", border: "1px solid #4f46e5", color: "#a78bfa", borderRadius: 10, padding: "12px 28px", fontSize: 15, fontWeight: 500, cursor: "pointer" },
+      btnDanger:  { background: "#7f1d1d", color: "#fca5a5", border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontSize: 13 },
+      btnSuccess: { background: "#14532d", color: "#86efac", border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontSize: 13 },
+      card:       { background: "#16152a", border: "1px solid #2a2840", borderRadius: 14, padding: "1.5rem" },
+      statCard:   { background: "#1a193a", border: "1px solid #2e2b5e", borderRadius: 12, padding: "1.2rem 1.5rem" },
+      input:      { background: "#0d0c1a", border: "1px solid #2e2b5e", borderRadius: 8, color: "#e8e6f0", padding: "10px 14px", fontSize: 14, width: "100%", boxSizing: "border-box" },
+      label:      { fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 6, display: "block" },
+      tab:       (active) => ({ padding: "10px 20px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 14, fontWeight: 500, background: active ? "#4f46e5" : "none", color: active ? "#fff" : "#8b87aa" }),
+      badge:     (type) => {
+        const map = {
+          pending:   ["#78350f","#fcd34d"],
+          approved:  ["#14532d","#86efac"],
+          rejected:  ["#7f1d1d","#fca5a5"],
+          active:    ["#14532d","#86efac"],
+          suspended: ["#7f1d1d","#fca5a5"],
+          info:      ["#1e3a5f","#93c5fd"],
+          warning:   ["#78350f","#fcd34d"],
+        };
+        const [bg, col] = map[type] || map.info;
+        return { background: bg, color: col, borderRadius: 6, padding: "2px 10px", fontSize: 12, fontWeight: 600 };
+      },
+      grid2:   { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 16 },
+      grid3:   { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 },
+      flexRow: { display: "flex", gap: 12, alignItems: "center" },
+      section: { marginBottom: 28 },
+    };
+
+    /* ─── App ────────────────────────────────────────────────── */
+    function App() {
+      const [state,          setState]          = useState(INITIAL_STATE);
+      const [view,           setView]           = useState("landing");
+      const [currentUser,    setCurrentUser]    = useState(null);
+      const [isAdmin,        setIsAdmin]        = useState(false);
+      const [loginForm,      setLoginForm]      = useState({ username: "", password: "" });
+      const [registerForm,   setRegisterForm]   = useState({ username: "", password: "", referralCode: "", investmentAmount: "" });
+      const [toast,          setToast]          = useState(null);
+      const [adminTab,       setAdminTab]       = useState("dashboard");
+      const [userTab,        setUserTab]        = useState("dashboard");
+      const [withdrawAmount, setWithdrawAmount] = useState("");
+      const [newTask,        setNewTask]        = useState({ title: "", description: "", reward: "" });
+
+      const showToast = useCallback((msg, type = "success") => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 3000);
+      }, []);
+
+      const addNotification = useCallback((message, type = "info") => {
+        setState(prev => ({
+          ...prev,
+          notifications: [{ id: generateId(), message, type, ts: Date.now() }, ...prev.notifications].slice(0, 50),
+        }));
+      }, []);
+
+      function syncUser(userId) {
+        setState(prev => {
+          const fresh = prev.users.find(u => u.id === userId);
+          if (fresh) setCurrentUser(fresh);
+          return prev;
         });
       }
-      return { ...prev, users: updatedUsers };
-    });
-    addNotification(`New user registered: ${username} with ${formatPKI(investmentAmount)}`);
-    showToast("Registration successful! Please log in.");
-    setView("login");
-    setRegisterForm({ username: "", password: "", referralCode: "", investmentAmount: "" });
-  }
 
-  function handleLogin() {
-    if (loginForm.username === INITIAL_ADMIN.username && loginForm.password === INITIAL_ADMIN.password) {
-      setIsAdmin(true);
-      setView("admin");
-      setLoginForm({ username: "", password: "" });
-      return;
-    }
-    const user = state.users.find(u => u.username === loginForm.username && u.password === loginForm.password);
-    if (!user) return showToast("Invalid credentials", "error");
-    if (user.status === "suspended") return showToast("Your account is suspended", "error");
-    setCurrentUser(user);
-    setView("user");
-    setLoginForm({ username: "", password: "" });
-  }
+      /* ── Auth ── */
+      function handleRegister() {
+        const { username, password, referralCode, investmentAmount } = registerForm;
+        if (!username || !password)                    return showToast("Fill all required fields", "error");
+        if (Number(investmentAmount) < MIN_INVESTMENT) return showToast(`Minimum investment is ${MIN_INVESTMENT} PKI`, "error");
+        if (state.users.find(u => u.username === username)) return showToast("Username already taken", "error");
 
-  function handleLogout() {
-    setCurrentUser(null);
-    setIsAdmin(false);
-    setView("landing");
-  }
-
-  function syncUser(userId) {
-    setCurrentUser(prev => state.users.find(u => u.id === userId) || prev);
-  }
-
-  function completeTask(taskId) {
-    const today = new Date().toDateString();
-    if (currentUser.lastTaskDate === today && currentUser.tasksCompletedToday.includes(taskId)) {
-      return showToast("Task already completed today", "error");
-    }
-    const task = state.tasks.find(t => t.id === taskId);
-    if (!task) return;
-    setState(prev => {
-      const updated = prev.users.map(u => {
-        if (u.id === currentUser.id) {
-          const completedToday = u.lastTaskDate === today ? u.tasksCompletedToday : [];
-          if (completedToday.includes(taskId)) return u;
-          const newBalance = u.balance + task.reward;
-          const newTotalEarned = u.totalEarned + task.reward;
-          const newCompleted = [...completedToday, taskId];
-          return { ...u, balance: newBalance, totalEarned: newTotalEarned, tasksCompletedToday: newCompleted, lastTaskDate: today };
+        let referredBy = null;
+        if (referralCode) {
+          const referrer = state.users.find(u => u.referralCode === referralCode);
+          if (!referrer) return showToast("Invalid referral code", "error");
+          referredBy = referrer.id;
         }
-        return u;
-      });
-      return { ...prev, users: updated };
-    });
-    showToast(`+${formatPKI(task.reward)} earned!`);
-    setTimeout(() => syncUser(currentUser.id), 50);
-  }
 
-  function claimDailyEarning() {
-    const today = new Date().toDateString();
-    if (currentUser.lastDailyClaim === today) return showToast("Daily earnings already claimed today", "error");
-    setState(prev => {
-      const updated = prev.users.map(u => {
-        if (u.id === currentUser.id) {
-          return { ...u, balance: u.balance + u.dailyEarning, totalEarned: u.totalEarned + u.dailyEarning, lastDailyClaim: today };
-        }
-        return u;
-      });
-      return { ...prev, users: updated };
-    });
-    showToast(`+${formatPKI(currentUser.dailyEarning)} daily earnings claimed!`);
-    setTimeout(() => syncUser(currentUser.id), 50);
-  }
+        const newUser = {
+          id: generateId(),
+          username,
+          password,
+          balance: Number(investmentAmount),
+          investmentAmount: Number(investmentAmount),
+          referralCode: generateId().toUpperCase(),
+          referredBy,
+          referrals: [],
+          dailyEarning: Number(investmentAmount) * DAILY_BASE_RATE,
+          tasksCompletedToday: [],
+          lastTaskDate: null,
+          totalEarned: 0,
+          joinedAt: Date.now(),
+          status: "active",
+        };
 
-  function requestWithdrawal() {
-    const amount = Number(withdrawAmount);
-    if (!amount || amount <= 0) return showToast("Enter valid amount", "error");
-    const freshUser = state.users.find(u => u.id === currentUser.id);
-    if (amount > freshUser.balance) return showToast("Insufficient balance", "error");
-    const req = { id: generateId(), userId: currentUser.id, username: currentUser.username, amount, status: "pending", requestedAt: Date.now() };
-    setState(prev => ({
-      ...prev,
-      withdrawalRequests: [req, ...prev.withdrawalRequests],
-      users: prev.users.map(u => u.id === currentUser.id ? { ...u, balance: u.balance - amount } : u),
-    }));
-    addNotification(`⚠️ Withdrawal request: ${currentUser.username} requested ${formatPKI(amount)}`, "warning");
-    showToast("Withdrawal request submitted");
-    setWithdrawAmount("");
-    setTimeout(() => syncUser(currentUser.id), 50);
-  }
-
-  function processWithdrawal(reqId, action) {
-    setState(prev => {
-      const req = prev.withdrawalRequests.find(r => r.id === reqId);
-      let updatedUsers = prev.users;
-      if (action === "reject") {
-        updatedUsers = prev.users.map(u => u.id === req.userId ? { ...u, balance: u.balance + req.amount } : u);
+        setState(prev => {
+          let updatedUsers = [...prev.users, newUser];
+          if (referredBy) {
+            updatedUsers = updatedUsers.map(u => {
+              if (u.id === referredBy) {
+                const newReferrals    = [...u.referrals, newUser.id];
+                const referralBonus   = newReferrals.length >= REFERRAL_THRESHOLD ? newReferrals.length * REFERRAL_BONUS_PER_HEAD : 0;
+                const baseDailyEarning = u.investmentAmount * DAILY_BASE_RATE;
+                return { ...u, referrals: newReferrals, dailyEarning: baseDailyEarning + referralBonus };
+              }
+              return u;
+            });
+          }
+          return { ...prev, users: updatedUsers };
+        });
+        addNotification(`New user registered: ${username} with ${formatPKI(investmentAmount)}`);
+        showToast("Registration successful! Please log in.");
+        setView("login");
+        setRegisterForm({ username: "", password: "", referralCode: "", investmentAmount: "" });
       }
-      return {
-        ...prev,
-        withdrawalRequests: prev.withdrawalRequests.map(r => r.id === reqId ? { ...r, status: action === "approve" ? "approved" : "rejected", processedAt: Date.now() } : r),
-        users: updatedUsers,
-      };
-    });
-    showToast(`Withdrawal ${action === "approve" ? "approved" : "rejected"}`);
-  }
 
-  function addTask() {
-    if (!newTask.title || !newTask.reward) return showToast("Fill task title and reward", "error");
-    setState(prev => ({ ...prev, tasks: [...prev.tasks, { id: generateId(), ...newTask, reward: Number(newTask.reward) }] }));
-    setNewTask({ title: "", description: "", reward: "" });
-    showToast("Task added");
-  }
+      function handleLogin() {
+        if (loginForm.username === INITIAL_ADMIN.username && loginForm.password === INITIAL_ADMIN.password) {
+          setIsAdmin(true);
+          setView("admin");
+          setLoginForm({ username: "", password: "" });
+          return;
+        }
+        const user = state.users.find(u => u.username === loginForm.username && u.password === loginForm.password);
+        if (!user)                       return showToast("Invalid credentials", "error");
+        if (user.status === "suspended") return showToast("Your account is suspended", "error");
+        setCurrentUser(user);
+        setView("user");
+        setLoginForm({ username: "", password: "" });
+      }
 
-  function removeTask(taskId) {
-    setState(prev => ({ ...prev, tasks: prev.tasks.filter(t => t.id !== taskId) }));
-    showToast("Task removed");
-  }
+      function handleLogout() {
+        setCurrentUser(null);
+        setIsAdmin(false);
+        setView("landing");
+      }
 
-  function toggleUserStatus(userId) {
-    setState(prev => ({
-      ...prev,
-      users: prev.users.map(u => u.id === userId ? { ...u, status: u.status === "active" ? "suspended" : "active" } : u)
-    }));
-  }
+      /* ── User actions ── */
+      function completeTask(taskId) {
+        const today = new Date().toDateString();
+        if (currentUser.lastTaskDate === today && currentUser.tasksCompletedToday.includes(taskId))
+          return showToast("Task already completed today", "error");
+        const task = state.tasks.find(t => t.id === taskId);
+        if (!task) return;
+        setState(prev => {
+          const updated = prev.users.map(u => {
+            if (u.id === currentUser.id) {
+              const completedToday = u.lastTaskDate === today ? u.tasksCompletedToday : [];
+              if (completedToday.includes(taskId)) return u;
+              return { ...u, balance: u.balance + task.reward, totalEarned: u.totalEarned + task.reward, tasksCompletedToday: [...completedToday, taskId], lastTaskDate: today };
+            }
+            return u;
+          });
+          return { ...prev, users: updated };
+        });
+        showToast(`+${formatPKI(task.reward)} earned!`);
+        setTimeout(() => syncUser(currentUser.id), 50);
+      }
 
-  const pendingWithdrawals = state.withdrawalRequests.filter(r => r.status === "pending");
-  const freshCurrentUser = currentUser ? state.users.find(u => u.id === currentUser.id) : null;
+      function claimDailyEarning() {
+        const today = new Date().toDateString();
+        if (currentUser.lastDailyClaim === today) return showToast("Daily earnings already claimed today", "error");
+        setState(prev => {
+          const updated = prev.users.map(u => {
+            if (u.id === currentUser.id)
+              return { ...u, balance: u.balance + u.dailyEarning, totalEarned: u.totalEarned + u.dailyEarning, lastDailyClaim: today };
+            return u;
+          });
+          return { ...prev, users: updated };
+        });
+        showToast(`+${formatPKI(currentUser.dailyEarning)} daily earnings claimed!`);
+        setTimeout(() => syncUser(currentUser.id), 50);
+      }
 
-  const styles = {
-    app: { fontFamily: "'Segoe UI', system-ui, sans-serif", minHeight: "100vh", background: "#0a0a0f", color: "#e8e6f0" },
-    nav: { background: "#13121a", borderBottom: "1px solid #2a2840", padding: "0 2rem", display: "flex", alignItems: "center", justifyContent: "space-between", height: 60 },
-    navBrand: { fontSize: 20, fontWeight: 700, color: "#a78bfa", letterSpacing: "-0.5px" },
-    navBtn: { background: "none", border: "1px solid #3d3960", color: "#c4b5fd", borderRadius: 8, padding: "6px 16px", cursor: "pointer", fontSize: 13 },
-    hero: { textAlign: "center", padding: "80px 2rem 60px", maxWidth: 600, margin: "0 auto" },
-    heroTitle: { fontSize: 48, fontWeight: 800, background: "linear-gradient(135deg, #a78bfa, #60a5fa)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", marginBottom: 16 },
-    heroSub: { fontSize: 18, color: "#8b87aa", marginBottom: 40, lineHeight: 1.6 },
-    btnPrimary: { background: "linear-gradient(135deg, #7c3aed, #4f46e5)", color: "#fff", border: "none", borderRadius: 10, padding: "14px 32px", fontSize: 16, fontWeight: 600, cursor: "pointer" },
-    btnSecondary: { background: "none", border: "1px solid #4f46e5", color: "#a78bfa", borderRadius: 10, padding: "12px 28px", fontSize: 15, fontWeight: 500, cursor: "pointer" },
-    btnDanger: { background: "#7f1d1d", color: "#fca5a5", border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontSize: 13 },
-    btnSuccess: { background: "#14532d", color: "#86efac", border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer", fontSize: 13 },
-    card: { background: "#16152a", border: "1px solid #2a2840", borderRadius: 14, padding: "1.5rem" },
-    statCard: { background: "#1a193a", border: "1px solid #2e2b5e", borderRadius: 12, padding: "1.2rem 1.5rem" },
-    input: { background: "#0d0c1a", border: "1px solid #2e2b5e", borderRadius: 8, color: "#e8e6f0", padding: "10px 14px", fontSize: 14, width: "100%", boxSizing: "border-box" },
-    label: { fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 6, display: "block" },
-    tab: (active) => ({ padding: "10px 20px", borderRadius: 8, border: "none", cursor: "pointer", fontSize: 14, fontWeight: 500, background: active ? "#4f46e5" : "none", color: active ? "#fff" : "#8b87aa" }),
-    badge: (type) => {
-      const map = { pending: ["#78350f", "#fcd34d"], approved: ["#14532d", "#86efac"], rejected: ["#7f1d1d", "#fca5a5"], active: ["#14532d", "#86efac"], suspended: ["#7f1d1d", "#fca5a5"], info: ["#1e3a5f", "#93c5fd"], warning: ["#78350f", "#fcd34d"] };
-      const [bg, col] = map[type] || map.info;
-      return { background: bg, color: col, borderRadius: 6, padding: "2px 10px", fontSize: 12, fontWeight: 600 };
-    },
-    grid2: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 },
-    grid3: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 },
-    flexRow: { display: "flex", gap: 12, alignItems: "center" },
-    section: { marginBottom: 28 },
-  };
+      function requestWithdrawal() {
+        const amount    = Number(withdrawAmount);
+        if (!amount || amount <= 0) return showToast("Enter valid amount", "error");
+        const freshUser = state.users.find(u => u.id === currentUser.id);
+        if (amount > freshUser.balance) return showToast("Insufficient balance", "error");
+        const req = { id: generateId(), userId: currentUser.id, username: currentUser.username, amount, status: "pending", requestedAt: Date.now() };
+        setState(prev => ({
+          ...prev,
+          withdrawalRequests: [req, ...prev.withdrawalRequests],
+          users: prev.users.map(u => u.id === currentUser.id ? { ...u, balance: u.balance - amount } : u),
+        }));
+        addNotification(`⚠️ Withdrawal request: ${currentUser.username} requested ${formatPKI(amount)}`, "warning");
+        showToast("Withdrawal request submitted");
+        setWithdrawAmount("");
+        setTimeout(() => syncUser(currentUser.id), 50);
+      }
 
-  // Toast
-  const ToastEl = toast && (
-    <div style={{ position: "fixed", bottom: 28, right: 28, background: toast.type === "error" ? "#7f1d1d" : "#14532d", color: toast.type === "error" ? "#fca5a5" : "#86efac", padding: "12px 22px", borderRadius: 10, fontSize: 14, fontWeight: 500, zIndex: 9999, boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-      {toast.msg}
-    </div>
-  );
+      /* ── Admin actions ── */
+      function processWithdrawal(reqId, action) {
+        setState(prev => {
+          const req          = prev.withdrawalRequests.find(r => r.id === reqId);
+          let updatedUsers   = prev.users;
+          if (action === "reject")
+            updatedUsers = prev.users.map(u => u.id === req.userId ? { ...u, balance: u.balance + req.amount } : u);
+          return {
+            ...prev,
+            withdrawalRequests: prev.withdrawalRequests.map(r =>
+              r.id === reqId ? { ...r, status: action === "approve" ? "approved" : "rejected", processedAt: Date.now() } : r
+            ),
+            users: updatedUsers,
+          };
+        });
+        showToast(`Withdrawal ${action === "approve" ? "approved" : "rejected"}`);
+      }
 
-  // LANDING
-  if (view === "landing") return (
-    <div style={styles.app}>
-      <nav style={styles.nav}>
-        <span style={styles.navBrand}>⬡ VaultPKI</span>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button style={styles.navBtn} onClick={() => setView("login")}>Login</button>
-          <button style={{ ...styles.navBtn, background: "#4f46e5", borderColor: "#4f46e5", color: "#fff" }} onClick={() => setView("register")}>Register</button>
+      function addTask() {
+        if (!newTask.title || !newTask.reward) return showToast("Fill task title and reward", "error");
+        setState(prev => ({ ...prev, tasks: [...prev.tasks, { id: generateId(), ...newTask, reward: Number(newTask.reward) }] }));
+        setNewTask({ title: "", description: "", reward: "" });
+        showToast("Task added");
+      }
+
+      function removeTask(taskId) {
+        setState(prev => ({ ...prev, tasks: prev.tasks.filter(t => t.id !== taskId) }));
+        showToast("Task removed");
+      }
+
+      function toggleUserStatus(userId) {
+        setState(prev => ({
+          ...prev,
+          users: prev.users.map(u => u.id === userId ? { ...u, status: u.status === "active" ? "suspended" : "active" } : u),
+        }));
+      }
+
+      /* ── Derived ── */
+      const pendingWithdrawals  = state.withdrawalRequests.filter(r => r.status === "pending");
+      const freshCurrentUser    = currentUser ? state.users.find(u => u.id === currentUser.id) : null;
+
+      /* ── Toast element ── */
+      const ToastEl = toast && (
+        <div style={{
+          position: "fixed", bottom: 28, right: 28,
+          background: toast.type === "error" ? "#7f1d1d" : "#14532d",
+          color: toast.type === "error" ? "#fca5a5" : "#86efac",
+          padding: "12px 22px", borderRadius: 10, fontSize: 14, fontWeight: 500,
+          zIndex: 9999, boxShadow: "0 8px 32px rgba(0,0,0,0.5)",
+        }}>
+          {toast.msg}
         </div>
-      </nav>
-      <div style={styles.hero}>
-        <div style={styles.heroTitle}>Grow Your Wealth Daily</div>
-        <div style={styles.heroSub}>Invest a minimum of 3,000 PKI and earn daily returns through tasks, referrals, and portfolio growth.</div>
-        <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
-          <button style={styles.btnPrimary} onClick={() => setView("register")}>Start Investing</button>
-          <button style={styles.btnSecondary} onClick={() => setView("login")}>Sign In</button>
-        </div>
-      </div>
-      <div style={{ maxWidth: 900, margin: "0 auto", padding: "0 2rem 80px" }}>
-        <div style={styles.grid3}>
-          {[["3%", "Daily Base Return", "Earn 3% of your investment every day"], ["100 PKI", "Per Referral Bonus", "Refer 3+ users to unlock referral bonuses"], ["Instant", "Task Rewards", "Complete daily tasks and earn instantly"]].map(([val, title, desc]) => (
-            <div key={title} style={styles.card}>
-              <div style={{ fontSize: 28, fontWeight: 800, color: "#a78bfa", marginBottom: 6 }}>{val}</div>
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>{title}</div>
-              <div style={{ fontSize: 13, color: "#8b87aa" }}>{desc}</div>
+      );
+
+      /* ════════════════════════════════════════════════════════
+         LANDING
+      ════════════════════════════════════════════════════════ */
+      if (view === "landing") return (
+        <div style={S.app}>
+          <nav style={S.nav}>
+            <span style={S.navBrand}>⬡ VaultPKI</span>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button style={S.navBtn} onClick={() => setView("login")}>Login</button>
+              <button style={{ ...S.navBtn, background: "#4f46e5", borderColor: "#4f46e5", color: "#fff" }} onClick={() => setView("register")}>Register</button>
             </div>
-          ))}
-        </div>
-      </div>
-      {ToastEl}
-    </div>
-  );
-
-  // REGISTER
-  if (view === "register") return (
-    <div style={styles.app}>
-      <nav style={styles.nav}>
-        <span style={styles.navBrand}>⬡ VaultPKI</span>
-        <button style={styles.navBtn} onClick={() => setView("landing")}>← Back</button>
-      </nav>
-      <div style={{ maxWidth: 480, margin: "60px auto", padding: "0 2rem" }}>
-        <div style={styles.card}>
-          <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 6 }}>Create Account</div>
-          <div style={{ fontSize: 13, color: "#8b87aa", marginBottom: 28 }}>Minimum investment: 3,000 PKI</div>
-          {[["Username *", "username", "text"], ["Password *", "password", "password"]].map(([lbl, key, type]) => (
-            <div key={key} style={{ marginBottom: 16 }}>
-              <label style={styles.label}>{lbl}</label>
-              <input style={styles.input} type={type} value={registerForm[key]} onChange={e => setRegisterForm(p => ({ ...p, [key]: e.target.value }))} />
+          </nav>
+          <div style={S.hero}>
+            <div style={S.heroTitle}>Grow Your Wealth Daily</div>
+            <div style={S.heroSub}>Invest a minimum of 3,000 PKI and earn daily returns through tasks, referrals, and portfolio growth.</div>
+            <div style={{ display: "flex", gap: 16, justifyContent: "center", flexWrap: "wrap" }}>
+              <button style={S.btnPrimary}   onClick={() => setView("register")}>Start Investing</button>
+              <button style={S.btnSecondary} onClick={() => setView("login")}>Sign In</button>
             </div>
-          ))}
-          <div style={{ marginBottom: 16 }}>
-            <label style={styles.label}>Investment Amount (PKI) *</label>
-            <input style={styles.input} type="number" min={3000} value={registerForm.investmentAmount} onChange={e => setRegisterForm(p => ({ ...p, investmentAmount: e.target.value }))} placeholder="Min. 3000" />
           </div>
-          <div style={{ marginBottom: 24 }}>
-            <label style={styles.label}>Referral Code (optional)</label>
-            <input style={styles.input} type="text" value={registerForm.referralCode} onChange={e => setRegisterForm(p => ({ ...p, referralCode: e.target.value.toUpperCase() }))} placeholder="Enter if referred" />
-          </div>
-          <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={handleRegister}>Register & Invest</button>
-          <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#8b87aa" }}>
-            Already have an account? <span style={{ color: "#a78bfa", cursor: "pointer" }} onClick={() => setView("login")}>Sign in</span>
-          </div>
-        </div>
-      </div>
-      {ToastEl}
-    </div>
-  );
-
-  // LOGIN
-  if (view === "login") return (
-    <div style={styles.app}>
-      <nav style={styles.nav}>
-        <span style={styles.navBrand}>⬡ VaultPKI</span>
-        <button style={styles.navBtn} onClick={() => setView("landing")}>← Back</button>
-      </nav>
-      <div style={{ maxWidth: 420, margin: "80px auto", padding: "0 2rem" }}>
-        <div style={styles.card}>
-          <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 28 }}>Sign In</div>
-          {[["Username", "username", "text"], ["Password", "password", "password"]].map(([lbl, key, type]) => (
-            <div key={key} style={{ marginBottom: 16 }}>
-              <label style={styles.label}>{lbl}</label>
-              <input style={styles.input} type={type} value={loginForm[key]} onChange={e => setLoginForm(p => ({ ...p, [key]: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleLogin()} />
-            </div>
-          ))}
-          <button style={{ ...styles.btnPrimary, width: "100%", marginTop: 8 }} onClick={handleLogin}>Sign In</button>
-          <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#8b87aa" }}>
-            New user? <span style={{ color: "#a78bfa", cursor: "pointer" }} onClick={() => setView("register")}>Register</span>
-            <span style={{ color: "#5a576e", margin: "0 8px" }}>|</span>
-            <span style={{ color: "#6b7280", fontSize: 12 }}>Admin: admin / admin123</span>
-          </div>
-        </div>
-      </div>
-      {ToastEl}
-    </div>
-  );
-
-  // USER DASHBOARD
-  if (view === "user" && freshCurrentUser) {
-    const u = freshCurrentUser;
-    const today = new Date().toDateString();
-    const completedToday = u.lastTaskDate === today ? u.tasksCompletedToday : [];
-    const canClaimDaily = u.lastDailyClaim !== today;
-    const myWithdrawals = state.withdrawalRequests.filter(r => r.userId === u.id);
-
-    return (
-      <div style={styles.app}>
-        <nav style={styles.nav}>
-          <span style={styles.navBrand}>⬡ VaultPKI</span>
-          <div style={styles.flexRow}>
-            <span style={{ fontSize: 13, color: "#8b87aa" }}>👤 {u.username}</span>
-            {[["dashboard","Dashboard"],["tasks","Tasks"],["referrals","Referrals"],["withdraw","Withdraw"]].map(([k, l]) => (
-              <button key={k} style={styles.tab(userTab === k)} onClick={() => setUserTab(k)}>{l}</button>
-            ))}
-            <button style={styles.navBtn} onClick={handleLogout}>Logout</button>
-          </div>
-        </nav>
-
-        <div style={{ maxWidth: 960, margin: "0 auto", padding: "2rem" }}>
-          {userTab === "dashboard" && (
-            <>
-              <div style={{ ...styles.flexRow, marginBottom: 24 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 24, fontWeight: 700 }}>Welcome back, {u.username}</div>
-                  <div style={{ color: "#8b87aa", fontSize: 14 }}>Member since {formatDate(u.joinedAt)}</div>
+          <div style={{ maxWidth: 900, margin: "0 auto", padding: "0 2rem 80px" }}>
+            <div style={S.grid3}>
+              {[
+                ["3%",      "Daily Base Return",   "Earn 3% of your investment every day"],
+                ["100 PKI", "Per Referral Bonus",  "Refer 3+ users to unlock referral bonuses"],
+                ["Instant", "Task Rewards",         "Complete daily tasks and earn instantly"],
+              ].map(([val, title, desc]) => (
+                <div key={title} style={S.card}>
+                  <div style={{ fontSize: 28, fontWeight: 800, color: "#a78bfa", marginBottom: 6 }}>{val}</div>
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>{title}</div>
+                  <div style={{ fontSize: 13, color: "#8b87aa" }}>{desc}</div>
                 </div>
-                <button style={{ ...styles.btnPrimary, opacity: canClaimDaily ? 1 : 0.5 }} onClick={claimDailyEarning} disabled={!canClaimDaily}>
-                  {canClaimDaily ? `Claim Daily +${formatPKI(u.dailyEarning)}` : "Daily Claimed ✓"}
-                </button>
+              ))}
+            </div>
+          </div>
+          {ToastEl}
+        </div>
+      );
+
+      /* ════════════════════════════════════════════════════════
+         REGISTER
+      ════════════════════════════════════════════════════════ */
+      if (view === "register") return (
+        <div style={S.app}>
+          <nav style={S.nav}>
+            <span style={S.navBrand}>⬡ VaultPKI</span>
+            <button style={S.navBtn} onClick={() => setView("landing")}>← Back</button>
+          </nav>
+          <div style={{ maxWidth: 480, margin: "60px auto", padding: "0 2rem" }}>
+            <div style={S.card}>
+              <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 6 }}>Create Account</div>
+              <div style={{ fontSize: 13, color: "#8b87aa", marginBottom: 28 }}>Minimum investment: 3,000 PKI</div>
+              {[["Username *","username","text"],["Password *","password","password"]].map(([lbl,key,type]) => (
+                <div key={key} style={{ marginBottom: 16 }}>
+                  <label style={S.label}>{lbl}</label>
+                  <input style={S.input} type={type} value={registerForm[key]} onChange={e => setRegisterForm(p => ({ ...p, [key]: e.target.value }))} />
+                </div>
+              ))}
+              <div style={{ marginBottom: 16 }}>
+                <label style={S.label}>Investment Amount (PKI) *</label>
+                <input style={S.input} type="number" min={3000} value={registerForm.investmentAmount} onChange={e => setRegisterForm(p => ({ ...p, investmentAmount: e.target.value }))} placeholder="Min. 3000" />
               </div>
-              <div style={{ ...styles.grid2, marginBottom: 24 }}>
-                {[["Current Balance", formatPKI(u.balance), "#a78bfa"], ["Daily Earning", formatPKI(u.dailyEarning), "#60a5fa"], ["Total Earned", formatPKI(u.totalEarned), "#34d399"], ["Referrals", u.referrals.length, "#f472b6"]].map(([lbl, val, col]) => (
-                  <div key={lbl} style={styles.statCard}>
-                    <div style={{ fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>{lbl}</div>
-                    <div style={{ fontSize: 26, fontWeight: 700, color: col }}>{val}</div>
-                  </div>
+              <div style={{ marginBottom: 24 }}>
+                <label style={S.label}>Referral Code (optional)</label>
+                <input style={S.input} type="text" value={registerForm.referralCode} onChange={e => setRegisterForm(p => ({ ...p, referralCode: e.target.value.toUpperCase() }))} placeholder="Enter if referred" />
+              </div>
+              <button style={{ ...S.btnPrimary, width: "100%" }} onClick={handleRegister}>Register &amp; Invest</button>
+              <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#8b87aa" }}>
+                Already have an account?{" "}
+                <span style={{ color: "#a78bfa", cursor: "pointer" }} onClick={() => setView("login")}>Sign in</span>
+              </div>
+            </div>
+          </div>
+          {ToastEl}
+        </div>
+      );
+
+      /* ════════════════════════════════════════════════════════
+         LOGIN
+      ════════════════════════════════════════════════════════ */
+      if (view === "login") return (
+        <div style={S.app}>
+          <nav style={S.nav}>
+            <span style={S.navBrand}>⬡ VaultPKI</span>
+            <button style={S.navBtn} onClick={() => setView("landing")}>← Back</button>
+          </nav>
+          <div style={{ maxWidth: 420, margin: "80px auto", padding: "0 2rem" }}>
+            <div style={S.card}>
+              <div style={{ fontSize: 22, fontWeight: 700, marginBottom: 28 }}>Sign In</div>
+              {[["Username","username","text"],["Password","password","password"]].map(([lbl,key,type]) => (
+                <div key={key} style={{ marginBottom: 16 }}>
+                  <label style={S.label}>{lbl}</label>
+                  <input style={S.input} type={type} value={loginForm[key]} onChange={e => setLoginForm(p => ({ ...p, [key]: e.target.value }))} onKeyDown={e => e.key === "Enter" && handleLogin()} />
+                </div>
+              ))}
+              <button style={{ ...S.btnPrimary, width: "100%", marginTop: 8 }} onClick={handleLogin}>Sign In</button>
+              <div style={{ textAlign: "center", marginTop: 16, fontSize: 13, color: "#8b87aa" }}>
+                New user?{" "}
+                <span style={{ color: "#a78bfa", cursor: "pointer" }} onClick={() => setView("register")}>Register</span>
+                <span style={{ color: "#5a576e", margin: "0 8px" }}>|</span>
+                <span style={{ color: "#6b7280", fontSize: 12 }}>Admin: admin / admin123</span>
+              </div>
+            </div>
+          </div>
+          {ToastEl}
+        </div>
+      );
+
+      /* ════════════════════════════════════════════════════════
+         USER DASHBOARD
+      ════════════════════════════════════════════════════════ */
+      if (view === "user" && freshCurrentUser) {
+        const u             = freshCurrentUser;
+        const today         = new Date().toDateString();
+        const completedToday = u.lastTaskDate === today ? u.tasksCompletedToday : [];
+        const canClaimDaily = u.lastDailyClaim !== today;
+        const myWithdrawals = state.withdrawalRequests.filter(r => r.userId === u.id);
+
+        return (
+          <div style={S.app}>
+            <nav style={S.nav}>
+              <span style={S.navBrand}>⬡ VaultPKI</span>
+              <div style={{ ...S.flexRow, flexWrap: "wrap", gap: 8 }}>
+                <span style={{ fontSize: 13, color: "#8b87aa" }}>👤 {u.username}</span>
+                {[["dashboard","Dashboard"],["tasks","Tasks"],["referrals","Referrals"],["withdraw","Withdraw"]].map(([k,l]) => (
+                  <button key={k} style={S.tab(userTab === k)} onClick={() => setUserTab(k)}>{l}</button>
                 ))}
+                <button style={S.navBtn} onClick={handleLogout}>Logout</button>
               </div>
-              <div style={styles.card}>
-                <div style={{ fontWeight: 600, marginBottom: 12 }}>Earning Breakdown</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14 }}>
-                  <div style={styles.flexRow}><span style={{ color: "#8b87aa", flex: 1 }}>Base investment return (3%)</span><span style={{ color: "#a78bfa" }}>+{formatPKI(u.investmentAmount * DAILY_BASE_RATE)}/day</span></div>
-                  {u.referrals.length >= REFERRAL_THRESHOLD && <div style={styles.flexRow}><span style={{ color: "#8b87aa", flex: 1 }}>Referral bonus ({u.referrals.length} refs × 100 PKI)</span><span style={{ color: "#34d399" }}>+{formatPKI(u.referrals.length * 100)}/day</span></div>}
-                  {u.referrals.length < REFERRAL_THRESHOLD && <div style={{ color: "#6b6f84", fontSize: 13 }}>Refer {REFERRAL_THRESHOLD - u.referrals.length} more user(s) to unlock referral bonus (100 PKI per referral)</div>}
-                </div>
-              </div>
-            </>
-          )}
+            </nav>
 
-          {userTab === "tasks" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Daily Tasks</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                {state.tasks.map(task => {
-                  const done = completedToday.includes(task.id);
-                  return (
-                    <div key={task.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 16, opacity: done ? 0.7 : 1 }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, marginBottom: 4 }}>{task.title}</div>
-                        <div style={{ fontSize: 13, color: "#8b87aa" }}>{task.description}</div>
-                      </div>
-                      <div style={{ color: "#a78bfa", fontWeight: 700, fontSize: 16, minWidth: 90, textAlign: "right" }}>+{formatPKI(task.reward)}</div>
-                      <button style={done ? { ...styles.btnSuccess, opacity: 0.5, cursor: "default" } : styles.btnPrimary} onClick={() => !done && completeTask(task.id)} disabled={done}>
-                        {done ? "Done ✓" : "Complete"}
-                      </button>
-                    </div>
-                  );
-                })}
-                {state.tasks.length === 0 && <div style={{ color: "#8b87aa", textAlign: "center", padding: "3rem" }}>No tasks available today.</div>}
-              </div>
-            </>
-          )}
+            <div style={{ maxWidth: 960, margin: "0 auto", padding: "2rem" }}>
 
-          {userTab === "referrals" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Referral Program</div>
-              <div style={{ ...styles.card, marginBottom: 20 }}>
-                <div style={{ fontWeight: 600, marginBottom: 12 }}>Your Referral Code</div>
-                <div style={{ background: "#0d0c1a", border: "1px solid #2e2b5e", borderRadius: 8, padding: "14px 18px", fontFamily: "monospace", fontSize: 20, letterSpacing: 4, color: "#a78bfa", textAlign: "center" }}>{u.referralCode}</div>
-                <div style={{ fontSize: 13, color: "#8b87aa", marginTop: 10, textAlign: "center" }}>Share this code with friends to earn 100 PKI/day per referral (unlock at 3 referrals)</div>
-              </div>
-              <div style={styles.grid3}>
-                <div style={styles.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>TOTAL REFERRALS</div><div style={{ fontSize: 28, fontWeight: 700, color: "#f472b6" }}>{u.referrals.length}</div></div>
-                <div style={styles.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>BONUS UNLOCKED</div><div style={{ fontSize: 28, fontWeight: 700, color: u.referrals.length >= 3 ? "#34d399" : "#8b87aa" }}>{u.referrals.length >= 3 ? "YES" : "NO"}</div></div>
-                <div style={styles.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>REFERRAL EARN/DAY</div><div style={{ fontSize: 24, fontWeight: 700, color: "#60a5fa" }}>{formatPKI(u.referrals.length >= 3 ? u.referrals.length * 100 : 0)}</div></div>
-              </div>
-              {u.referrals.length < REFERRAL_THRESHOLD && (
-                <div style={{ ...styles.card, marginTop: 20, borderColor: "#78350f", background: "#1a120a" }}>
-                  <div style={{ color: "#fcd34d", fontWeight: 600 }}>⚠ {REFERRAL_THRESHOLD - u.referrals.length} more referral(s) needed to unlock bonus</div>
-                  <div style={{ color: "#a08040", fontSize: 13, marginTop: 6 }}>Once you have 3+ referrals, you'll earn 100 PKI per referral per day added to your daily earning.</div>
-                </div>
-              )}
-            </>
-          )}
-
-          {userTab === "withdraw" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Withdraw Funds</div>
-              <div style={{ ...styles.card, marginBottom: 20 }}>
-                <div style={{ fontSize: 13, color: "#8b87aa", marginBottom: 6 }}>Available Balance</div>
-                <div style={{ fontSize: 32, fontWeight: 800, color: "#a78bfa", marginBottom: 20 }}>{formatPKI(u.balance)}</div>
-                <label style={styles.label}>Withdrawal Amount (PKI)</label>
-                <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-                  <input style={{ ...styles.input, flex: 1 }} type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} placeholder="Enter amount" />
-                  <button style={styles.btnPrimary} onClick={requestWithdrawal}>Request Withdrawal</button>
-                </div>
-                <div style={{ fontSize: 12, color: "#8b87aa", marginTop: 8 }}>Withdrawals are processed manually by admin within 24–48 hours.</div>
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 14 }}>Withdrawal History</div>
-              {myWithdrawals.length === 0 ? <div style={{ color: "#8b87aa" }}>No withdrawal requests yet.</div> : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {myWithdrawals.map(req => (
-                    <div key={req.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 16 }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600 }}>{formatPKI(req.amount)}</div>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>{formatDate(req.requestedAt)}</div>
-                      </div>
-                      <span style={styles.badge(req.status)}>{req.status}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        {ToastEl}
-      </div>
-    );
-  }
-
-  // ADMIN DASHBOARD
-  if (view === "admin" && isAdmin) {
-    const totalDeposited = state.users.reduce((s, u) => s + u.investmentAmount, 0);
-    const totalBalance = state.users.reduce((s, u) => s + u.balance, 0);
-    const pendingCount = pendingWithdrawals.length;
-
-    return (
-      <div style={styles.app}>
-        <nav style={styles.nav}>
-          <span style={styles.navBrand}>⬡ VaultPKI Admin</span>
-          <div style={styles.flexRow}>
-            {pendingCount > 0 && <span style={{ ...styles.badge("warning"), padding: "4px 12px" }}>🔔 {pendingCount} pending withdrawal{pendingCount > 1 ? "s" : ""}</span>}
-            {[["dashboard","Overview"],["users","Users"],["tasks","Tasks"],["withdrawals","Withdrawals"],["notifications","Alerts"]].map(([k, l]) => (
-              <button key={k} style={styles.tab(adminTab === k)} onClick={() => setAdminTab(k)}>{l === "Withdrawals" && pendingCount > 0 ? `Withdrawals (${pendingCount})` : l}</button>
-            ))}
-            <button style={styles.navBtn} onClick={handleLogout}>Logout</button>
-          </div>
-        </nav>
-
-        <div style={{ maxWidth: 1100, margin: "0 auto", padding: "2rem" }}>
-
-          {adminTab === "dashboard" && (
-            <>
-              <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 24 }}>Platform Overview</div>
-              <div style={{ ...styles.grid3, marginBottom: 24 }}>
-                {[["Total Users", state.users.length, "#a78bfa"], ["Total Deposited", formatPKI(totalDeposited), "#60a5fa"], ["Total Balance", formatPKI(totalBalance), "#34d399"], ["Pending Withdrawals", pendingCount, pendingCount > 0 ? "#fcd34d" : "#8b87aa"], ["Active Tasks", state.tasks.length, "#f472b6"], ["Unread Alerts", state.notifications.length, "#f97316"]].map(([lbl, val, col]) => (
-                  <div key={lbl} style={styles.statCard}>
-                    <div style={{ fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>{lbl}</div>
-                    <div style={{ fontSize: 26, fontWeight: 700, color: col }}>{val}</div>
-                  </div>
-                ))}
-              </div>
-              {pendingWithdrawals.length > 0 && (
-                <div style={{ ...styles.card, borderColor: "#78350f", background: "#1a120a" }}>
-                  <div style={{ color: "#fcd34d", fontWeight: 700, marginBottom: 14 }}>⚠ Pending Withdrawal Requests</div>
-                  {pendingWithdrawals.map(req => (
-                    <div key={req.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid #2a1a0a" }}>
-                      <div style={{ flex: 1 }}><span style={{ fontWeight: 600 }}>{req.username}</span> <span style={{ color: "#8b87aa", fontSize: 13 }}>requested {formatDate(req.requestedAt)}</span></div>
-                      <div style={{ fontWeight: 700, color: "#fcd34d" }}>{formatPKI(req.amount)}</div>
-                      <button style={styles.btnSuccess} onClick={() => processWithdrawal(req.id, "approve")}>Approve</button>
-                      <button style={styles.btnDanger} onClick={() => processWithdrawal(req.id, "reject")}>Reject</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-
-          {adminTab === "users" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>User Management ({state.users.length})</div>
-              {state.users.length === 0 ? <div style={{ color: "#8b87aa" }}>No users registered yet.</div> : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {state.users.map(u => (
-                    <div key={u.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-                      <div style={{ width: 38, height: 38, borderRadius: "50%", background: "#2e2b5e", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: "#a78bfa", fontSize: 15 }}>{u.username[0].toUpperCase()}</div>
-                      <div style={{ flex: 1, minWidth: 120 }}>
-                        <div style={{ fontWeight: 600 }}>{u.username}</div>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>Joined {formatDate(u.joinedAt)}</div>
-                      </div>
-                      <div style={{ minWidth: 130 }}>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>Balance</div>
-                        <div style={{ fontWeight: 600, color: "#a78bfa" }}>{formatPKI(u.balance)}</div>
-                      </div>
-                      <div style={{ minWidth: 110 }}>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>Daily Earn</div>
-                        <div style={{ fontWeight: 600, color: "#60a5fa" }}>{formatPKI(u.dailyEarning)}</div>
-                      </div>
-                      <div style={{ minWidth: 80 }}>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>Referrals</div>
-                        <div style={{ fontWeight: 600, color: "#f472b6" }}>{u.referrals.length}</div>
-                      </div>
-                      <span style={styles.badge(u.status)}>{u.status}</span>
-                      <button style={u.status === "active" ? styles.btnDanger : styles.btnSuccess} onClick={() => toggleUserStatus(u.id)}>
-                        {u.status === "active" ? "Suspend" : "Activate"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-
-          {adminTab === "tasks" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Task Management</div>
-              <div style={{ ...styles.card, marginBottom: 20 }}>
-                <div style={{ fontWeight: 600, marginBottom: 14 }}>Add New Task</div>
-                <div style={styles.grid2}>
-                  <div>
-                    <label style={styles.label}>Task Title</label>
-                    <input style={styles.input} value={newTask.title} onChange={e => setNewTask(p => ({ ...p, title: e.target.value }))} placeholder="e.g. Watch tutorial" />
-                  </div>
-                  <div>
-                    <label style={styles.label}>Reward (PKI)</label>
-                    <input style={styles.input} type="number" value={newTask.reward} onChange={e => setNewTask(p => ({ ...p, reward: e.target.value }))} placeholder="e.g. 50" />
-                  </div>
-                </div>
-                <div style={{ marginTop: 12 }}>
-                  <label style={styles.label}>Description</label>
-                  <input style={styles.input} value={newTask.description} onChange={e => setNewTask(p => ({ ...p, description: e.target.value }))} placeholder="Task description..." />
-                </div>
-                <button style={{ ...styles.btnPrimary, marginTop: 14 }} onClick={addTask}>Add Task</button>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {state.tasks.map(task => (
-                  <div key={task.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 14 }}>
+              {/* ── Dashboard ── */}
+              {userTab === "dashboard" && (
+                <>
+                  <div style={{ ...S.flexRow, marginBottom: 24, flexWrap: "wrap" }}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 600 }}>{task.title}</div>
-                      <div style={{ fontSize: 13, color: "#8b87aa" }}>{task.description}</div>
+                      <div style={{ fontSize: 24, fontWeight: 700 }}>Welcome back, {u.username}</div>
+                      <div style={{ color: "#8b87aa", fontSize: 14 }}>Member since {formatDate(u.joinedAt)}</div>
                     </div>
-                    <div style={{ color: "#a78bfa", fontWeight: 700 }}>{formatPKI(task.reward)}</div>
-                    <button style={styles.btnDanger} onClick={() => removeTask(task.id)}>Remove</button>
+                    <button style={{ ...S.btnPrimary, opacity: canClaimDaily ? 1 : 0.5 }} onClick={claimDailyEarning} disabled={!canClaimDaily}>
+                      {canClaimDaily ? `Claim Daily +${formatPKI(u.dailyEarning)}` : "Daily Claimed ✓"}
+                    </button>
                   </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {adminTab === "withdrawals" && (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Withdrawal Requests</div>
-              {state.withdrawalRequests.length === 0 ? <div style={{ color: "#8b87aa" }}>No withdrawal requests.</div> : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  {state.withdrawalRequests.map(req => (
-                    <div key={req.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", ...(req.status === "pending" ? { borderColor: "#78350f" } : {}) }}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600 }}>{req.username}</div>
-                        <div style={{ fontSize: 12, color: "#8b87aa" }}>Requested: {formatDate(req.requestedAt)}</div>
-                        {req.processedAt && <div style={{ fontSize: 12, color: "#8b87aa" }}>Processed: {formatDate(req.processedAt)}</div>}
+                  <div style={{ ...S.grid2, marginBottom: 24 }}>
+                    {[
+                      ["Current Balance", formatPKI(u.balance),      "#a78bfa"],
+                      ["Daily Earning",   formatPKI(u.dailyEarning), "#60a5fa"],
+                      ["Total Earned",    formatPKI(u.totalEarned),  "#34d399"],
+                      ["Referrals",       u.referrals.length,         "#f472b6"],
+                    ].map(([lbl,val,col]) => (
+                      <div key={lbl} style={S.statCard}>
+                        <div style={{ fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>{lbl}</div>
+                        <div style={{ fontSize: 26, fontWeight: 700, color: col }}>{val}</div>
                       </div>
-                      <div style={{ fontWeight: 700, fontSize: 18, color: "#fcd34d" }}>{formatPKI(req.amount)}</div>
-                      <span style={styles.badge(req.status)}>{req.status}</span>
-                      {req.status === "pending" && <>
-                        <button style={styles.btnSuccess} onClick={() => processWithdrawal(req.id, "approve")}>Approve</button>
-                        <button style={styles.btnDanger} onClick={() => processWithdrawal(req.id, "reject")}>Reject</button>
-                      </>}
+                    ))}
+                  </div>
+                  <div style={S.card}>
+                    <div style={{ fontWeight: 600, marginBottom: 12 }}>Earning Breakdown</div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 14 }}>
+                      <div style={S.flexRow}>
+                        <span style={{ color: "#8b87aa", flex: 1 }}>Base investment return (3%)</span>
+                        <span style={{ color: "#a78bfa" }}>+{formatPKI(u.investmentAmount * DAILY_BASE_RATE)}/day</span>
+                      </div>
+                      {u.referrals.length >= REFERRAL_THRESHOLD
+                        ? <div style={S.flexRow}>
+                            <span style={{ color: "#8b87aa", flex: 1 }}>Referral bonus ({u.referrals.length} refs × 100 PKI)</span>
+                            <span style={{ color: "#34d399" }}>+{formatPKI(u.referrals.length * 100)}/day</span>
+                          </div>
+                        : <div style={{ color: "#6b6f84", fontSize: 13 }}>
+                            Refer {REFERRAL_THRESHOLD - u.referrals.length} more user(s) to unlock referral bonus (100 PKI per referral)
+                          </div>
+                      }
                     </div>
-                  ))}
-                </div>
+                  </div>
+                </>
               )}
-            </>
-          )}
 
-          {adminTab === "notifications" && (
-            <>
-              <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
-                <div style={{ fontSize: 20, fontWeight: 700, flex: 1 }}>System Alerts</div>
-                {state.notifications.length > 0 && <button style={styles.navBtn} onClick={() => setState(p => ({ ...p, notifications: [] }))}>Clear All</button>}
+              {/* ── Tasks ── */}
+              {userTab === "tasks" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Daily Tasks</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                    {state.tasks.map(task => {
+                      const done = completedToday.includes(task.id);
+                      return (
+                        <div key={task.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 16, opacity: done ? 0.7 : 1 }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 600, marginBottom: 4 }}>{task.title}</div>
+                            <div style={{ fontSize: 13, color: "#8b87aa" }}>{task.description}</div>
+                          </div>
+                          <div style={{ color: "#a78bfa", fontWeight: 700, fontSize: 16, minWidth: 90, textAlign: "right" }}>+{formatPKI(task.reward)}</div>
+                          <button
+                            style={done ? { ...S.btnSuccess, opacity: 0.5, cursor: "default" } : S.btnPrimary}
+                            onClick={() => !done && completeTask(task.id)}
+                            disabled={done}
+                          >
+                            {done ? "Done ✓" : "Complete"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                    {state.tasks.length === 0 && <div style={{ color: "#8b87aa", textAlign: "center", padding: "3rem" }}>No tasks available today.</div>}
+                  </div>
+                </>
+              )}
+
+              {/* ── Referrals ── */}
+              {userTab === "referrals" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Referral Program</div>
+                  <div style={{ ...S.card, marginBottom: 20 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 12 }}>Your Referral Code</div>
+                    <div style={{ background: "#0d0c1a", border: "1px solid #2e2b5e", borderRadius: 8, padding: "14px 18px", fontFamily: "monospace", fontSize: 20, letterSpacing: 4, color: "#a78bfa", textAlign: "center" }}>{u.referralCode}</div>
+                    <div style={{ fontSize: 13, color: "#8b87aa", marginTop: 10, textAlign: "center" }}>Share this code with friends to earn 100 PKI/day per referral (unlock at 3 referrals)</div>
+                  </div>
+                  <div style={S.grid3}>
+                    <div style={S.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>TOTAL REFERRALS</div><div style={{ fontSize: 28, fontWeight: 700, color: "#f472b6" }}>{u.referrals.length}</div></div>
+                    <div style={S.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>BONUS UNLOCKED</div><div style={{ fontSize: 28, fontWeight: 700, color: u.referrals.length >= 3 ? "#34d399" : "#8b87aa" }}>{u.referrals.length >= 3 ? "YES" : "NO"}</div></div>
+                    <div style={S.statCard}><div style={{ fontSize: 12, color: "#8b87aa", marginBottom: 6 }}>REFERRAL EARN/DAY</div><div style={{ fontSize: 24, fontWeight: 700, color: "#60a5fa" }}>{formatPKI(u.referrals.length >= 3 ? u.referrals.length * 100 : 0)}</div></div>
+                  </div>
+                  {u.referrals.length < REFERRAL_THRESHOLD && (
+                    <div style={{ ...S.card, marginTop: 20, borderColor: "#78350f", background: "#1a120a" }}>
+                      <div style={{ color: "#fcd34d", fontWeight: 600 }}>⚠ {REFERRAL_THRESHOLD - u.referrals.length} more referral(s) needed to unlock bonus</div>
+                      <div style={{ color: "#a08040", fontSize: 13, marginTop: 6 }}>Once you have 3+ referrals, you'll earn 100 PKI per referral per day added to your daily earning.</div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ── Withdraw ── */}
+              {userTab === "withdraw" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Withdraw Funds</div>
+                  <div style={{ ...S.card, marginBottom: 20 }}>
+                    <div style={{ fontSize: 13, color: "#8b87aa", marginBottom: 6 }}>Available Balance</div>
+                    <div style={{ fontSize: 32, fontWeight: 800, color: "#a78bfa", marginBottom: 20 }}>{formatPKI(u.balance)}</div>
+                    <label style={S.label}>Withdrawal Amount (PKI)</label>
+                    <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
+                      <input style={{ ...S.input, flex: 1 }} type="number" value={withdrawAmount} onChange={e => setWithdrawAmount(e.target.value)} placeholder="Enter amount" />
+                      <button style={S.btnPrimary} onClick={requestWithdrawal}>Request Withdrawal</button>
+                    </div>
+                    <div style={{ fontSize: 12, color: "#8b87aa", marginTop: 8 }}>Withdrawals are processed manually by admin within 24–48 hours.</div>
+                  </div>
+                  <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 14 }}>Withdrawal History</div>
+                  {myWithdrawals.length === 0
+                    ? <div style={{ color: "#8b87aa" }}>No withdrawal requests yet.</div>
+                    : <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {myWithdrawals.map(req => (
+                          <div key={req.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 16 }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 600 }}>{formatPKI(req.amount)}</div>
+                              <div style={{ fontSize: 12, color: "#8b87aa" }}>{formatDate(req.requestedAt)}</div>
+                            </div>
+                            <span style={S.badge(req.status)}>{req.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                  }
+                </>
+              )}
+
+            </div>
+            {ToastEl}
+          </div>
+        );
+      }
+
+      /* ════════════════════════════════════════════════════════
+         ADMIN DASHBOARD
+      ════════════════════════════════════════════════════════ */
+      if (view === "admin" && isAdmin) {
+        const totalDeposited = state.users.reduce((s, u) => s + u.investmentAmount, 0);
+        const totalBalance   = state.users.reduce((s, u) => s + u.balance, 0);
+        const pendingCount   = pendingWithdrawals.length;
+
+        return (
+          <div style={S.app}>
+            <nav style={S.nav}>
+              <span style={S.navBrand}>⬡ VaultPKI Admin</span>
+              <div style={{ ...S.flexRow, flexWrap: "wrap", gap: 8 }}>
+                {pendingCount > 0 && <span style={{ ...S.badge("warning"), padding: "4px 12px" }}>🔔 {pendingCount} pending withdrawal{pendingCount > 1 ? "s" : ""}</span>}
+                {[["dashboard","Overview"],["users","Users"],["tasks","Tasks"],["withdrawals","Withdrawals"],["notifications","Alerts"]].map(([k,l]) => (
+                  <button key={k} style={S.tab(adminTab === k)} onClick={() => setAdminTab(k)}>
+                    {l === "Withdrawals" && pendingCount > 0 ? `Withdrawals (${pendingCount})` : l}
+                  </button>
+                ))}
+                <button style={S.navBtn} onClick={handleLogout}>Logout</button>
               </div>
-              {state.notifications.length === 0 ? <div style={{ color: "#8b87aa" }}>No alerts.</div> : (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {state.notifications.map(n => (
-                    <div key={n.id} style={{ ...styles.card, display: "flex", alignItems: "center", gap: 12, ...(n.type === "warning" ? { borderColor: "#78350f", background: "#1a120a" } : {}) }}>
-                      <div style={{ flex: 1, fontSize: 14 }}>{n.message}</div>
-                      <div style={{ fontSize: 12, color: "#8b87aa", whiteSpace: "nowrap" }}>{formatDate(n.ts)}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-        {ToastEl}
-      </div>
-    );
-  }
+            </nav>
 
-  return null;
-}
+            <div style={{ maxWidth: 1100, margin: "0 auto", padding: "2rem" }}>
+
+              {/* ── Overview ── */}
+              {adminTab === "dashboard" && (
+                <>
+                  <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 24 }}>Platform Overview</div>
+                  <div style={{ ...S.grid3, marginBottom: 24 }}>
+                    {[
+                      ["Total Users",         state.users.length,       "#a78bfa"],
+                      ["Total Deposited",      formatPKI(totalDeposited),"#60a5fa"],
+                      ["Total Balance",        formatPKI(totalBalance),  "#34d399"],
+                      ["Pending Withdrawals",  pendingCount,              pendingCount > 0 ? "#fcd34d" : "#8b87aa"],
+                      ["Active Tasks",         state.tasks.length,        "#f472b6"],
+                      ["Unread Alerts",        state.notifications.length,"#f97316"],
+                    ].map(([lbl,val,col]) => (
+                      <div key={lbl} style={S.statCard}>
+                        <div style={{ fontSize: 12, color: "#8b87aa", textTransform: "uppercase", letterSpacing: "0.5px", marginBottom: 8 }}>{lbl}</div>
+                        <div style={{ fontSize: 26, fontWeight: 700, color: col }}>{val}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {pendingWithdrawals.length > 0 && (
+                    <div style={{ ...S.card, borderColor: "#78350f", background: "#1a120a" }}>
+                      <div style={{ color: "#fcd34d", fontWeight: 700, marginBottom: 14 }}>⚠ Pending Withdrawal Requests</div>
+                      {pendingWithdrawals.map(req => (
+                        <div key={req.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: "1px solid #2a1a0a" }}>
+                          <div style={{ flex: 1 }}><span style={{ fontWeight: 600 }}>{req.username}</span> <span style={{ color: "#8b87aa", fontSize: 13 }}>requested {formatDate(req.requestedAt)}</span></div>
+                          <div style={{ fontWeight: 700, color: "#fcd34d" }}>{formatPKI(req.amount)}</div>
+                          <button style={S.btnSuccess} onClick={() => processWithdrawal(req.id, "approve")}>Approve</button>
+                          <button style={S.btnDanger}  onClick={() => processWithdrawal(req.id, "reject")}>Reject</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ── Users ── */}
+              {adminTab === "users" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>User Management ({state.users.length})</div>
+                  {state.users.length === 0
+                    ? <div style={{ color: "#8b87aa" }}>No users registered yet.</div>
+                    : <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {state.users.map(u => (
+                          <div key={u.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                            <div style={{ width: 38, height: 38, borderRadius: "50%", background: "#2e2b5e", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: "#a78bfa", fontSize: 15 }}>{u.username[0].toUpperCase()}</div>
+                            <div style={{ flex: 1, minWidth: 120 }}>
+                              <div style={{ fontWeight: 600 }}>{u.username}</div>
+                              <div style={{ fontSize: 12, color: "#8b87aa" }}>Joined {formatDate(u.joinedAt)}</div>
+                            </div>
+                            <div style={{ minWidth: 130 }}><div style={{ fontSize: 12, color: "#8b87aa" }}>Balance</div><div style={{ fontWeight: 600, color: "#a78bfa" }}>{formatPKI(u.balance)}</div></div>
+                            <div style={{ minWidth: 110 }}><div style={{ fontSize: 12, color: "#8b87aa" }}>Daily Earn</div><div style={{ fontWeight: 600, color: "#60a5fa" }}>{formatPKI(u.dailyEarning)}</div></div>
+                            <div style={{ minWidth: 80 }}><div style={{ fontSize: 12, color: "#8b87aa" }}>Referrals</div><div style={{ fontWeight: 600, color: "#f472b6" }}>{u.referrals.length}</div></div>
+                            <span style={S.badge(u.status)}>{u.status}</span>
+                            <button style={u.status === "active" ? S.btnDanger : S.btnSuccess} onClick={() => toggleUserStatus(u.id)}>
+                              {u.status === "active" ? "Suspend" : "Activate"}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                  }
+                </>
+              )}
+
+              {/* ── Tasks ── */}
+              {adminTab === "tasks" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Task Management</div>
+                  <div style={{ ...S.card, marginBottom: 20 }}>
+                    <div style={{ fontWeight: 600, marginBottom: 14 }}>Add New Task</div>
+                    <div style={S.grid2}>
+                      <div>
+                        <label style={S.label}>Task Title</label>
+                        <input style={S.input} value={newTask.title} onChange={e => setNewTask(p => ({ ...p, title: e.target.value }))} placeholder="e.g. Watch tutorial" />
+                      </div>
+                      <div>
+                        <label style={S.label}>Reward (PKI)</label>
+                        <input style={S.input} type="number" value={newTask.reward} onChange={e => setNewTask(p => ({ ...p, reward: e.target.value }))} placeholder="e.g. 50" />
+                      </div>
+                    </div>
+                    <div style={{ marginTop: 12 }}>
+                      <label style={S.label}>Description</label>
+                      <input style={S.input} value={newTask.description} onChange={e => setNewTask(p => ({ ...p, description: e.target.value }))} placeholder="Task description..." />
+                    </div>
+                    <button style={{ ...S.btnPrimary, marginTop: 14 }} onClick={addTask}>Add Task</button>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    {state.tasks.map(task => (
+                      <div key={task.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 14 }}>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontWeight: 600 }}>{task.title}</div>
+                          <div style={{ fontSize: 13, color: "#8b87aa" }}>{task.description}</div>
+                        </div>
+                        <div style={{ color: "#a78bfa", fontWeight: 700 }}>{formatPKI(task.reward)}</div>
+                        <button style={S.btnDanger} onClick={() => removeTask(task.id)}>Remove</button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* ── Withdrawals ── */}
+              {adminTab === "withdrawals" && (
+                <>
+                  <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 20 }}>Withdrawal Requests</div>
+                  {state.withdrawalRequests.length === 0
+                    ? <div style={{ color: "#8b87aa" }}>No withdrawal requests.</div>
+                    : <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                        {state.withdrawalRequests.map(req => (
+                          <div key={req.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", ...(req.status === "pending" ? { borderColor: "#78350f" } : {}) }}>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 600 }}>{req.username}</div>
+                              <div style={{ fontSize: 12, color: "#8b87aa" }}>Requested: {formatDate(req.requestedAt)}</div>
+                              {req.processedAt && <div style={{ fontSize: 12, color: "#8b87aa" }}>Processed: {formatDate(req.processedAt)}</div>}
+                            </div>
+                            <div style={{ fontWeight: 700, fontSize: 18, color: "#fcd34d" }}>{formatPKI(req.amount)}</div>
+                            <span style={S.badge(req.status)}>{req.status}</span>
+                            {req.status === "pending" && <>
+                              <button style={S.btnSuccess} onClick={() => processWithdrawal(req.id, "approve")}>Approve</button>
+                              <button style={S.btnDanger}  onClick={() => processWithdrawal(req.id, "reject")}>Reject</button>
+                            </>}
+                          </div>
+                        ))}
+                      </div>
+                  }
+                </>
+              )}
+
+              {/* ── Alerts ── */}
+              {adminTab === "notifications" && (
+                <>
+                  <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20 }}>
+                    <div style={{ fontSize: 20, fontWeight: 700, flex: 1 }}>System Alerts</div>
+                    {state.notifications.length > 0 && <button style={S.navBtn} onClick={() => setState(p => ({ ...p, notifications: [] }))}>Clear All</button>}
+                  </div>
+                  {state.notifications.length === 0
+                    ? <div style={{ color: "#8b87aa" }}>No alerts.</div>
+                    : <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        {state.notifications.map(n => (
+                          <div key={n.id} style={{ ...S.card, display: "flex", alignItems: "center", gap: 12, ...(n.type === "warning" ? { borderColor: "#78350f", background: "#1a120a" } : {}) }}>
+                            <div style={{ flex: 1, fontSize: 14 }}>{n.message}</div>
+                            <div style={{ fontSize: 12, color: "#8b87aa", whiteSpace: "nowrap" }}>{formatDate(n.ts)}</div>
+                          </div>
+                        ))}
+                      </div>
+                  }
+                </>
+              )}
+
+            </div>
+            {ToastEl}
+          </div>
+        );
+      }
+
+      return null;
+    }
+
+    /* ─── Mount ──────────────────────────────────────────────── */
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
